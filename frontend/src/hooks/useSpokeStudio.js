@@ -75,6 +75,16 @@ export function useSpokeStudio() {
       toast.error(e.message, toastId === undefined ? {} : { id: toastId });
       console.error(e);
     }
+    async function responseError(r, fallback) {
+      const text = await r.text();
+      try {
+        const body = JSON.parse(text);
+        if (body.error) return new Error(body.error);
+      } catch {
+        // Proxy and platform errors may return HTML rather than JSON.
+      }
+      return new Error(`${fallback} (HTTP ${r.status})`);
+    }
     function showAttribution() {
       const f = frames[index];
       $("frameAttribution").textContent =
@@ -725,7 +735,7 @@ export function useSpokeStudio() {
           method: "POST",
           headers: frames.length ? {} : { "X-Project-Id": dataset },
         });
-        if (!r.ok) throw new Error("Could not start import");
+        if (!r.ok) throw await responseError(r, "Could not start import");
         const key = (await r.json()).id;
         for (let i = 0; i < selected.length; i++) {
           status("Importing " + (i + 1) + " / " + selected.length);
@@ -733,23 +743,46 @@ export function useSpokeStudio() {
             id: importToast,
             description: `Uploading ${selected[i].name} (${i + 1} of ${selected.length})`,
           });
-          r = await fetch(`/api/imports/${key}/images`, {
-            method: "POST",
-            headers: {
-              "X-Image-Name": encodeURIComponent(
-                JSON.stringify(selected[i].name),
-              ),
-            },
-            body: selected[i],
-          });
-          if (!r.ok) throw new Error((await r.json()).error || "Import failed");
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            let retryable = true,
+              uploadError;
+            try {
+              r = await fetch(`/api/imports/${key}/images`, {
+                method: "POST",
+                headers: {
+                  "X-Image-Name": encodeURIComponent(
+                    JSON.stringify(selected[i].name),
+                  ),
+                },
+                body: selected[i],
+              });
+              if (r.ok) break;
+              retryable =
+                r.status === 408 || r.status === 429 || r.status >= 500;
+              uploadError = await responseError(r, "Image upload failed");
+            } catch (error) {
+              uploadError = error;
+            }
+            if (!retryable || attempt === 3) throw uploadError;
+            console.warn(
+              `Image upload attempt ${attempt} failed; retrying ${selected[i].name}`,
+              uploadError,
+            );
+            toast.loading("Retrying image upload", {
+              id: importToast,
+              description: `${selected[i].name} · attempt ${attempt + 1} of 3`,
+            });
+            await new Promise((resolve) =>
+              setTimeout(resolve, 250 * 2 ** (attempt - 1)),
+            );
+          }
         }
         r = await fetch(`/api/imports/${key}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ complete: true }),
         });
-        if (!r.ok) throw new Error((await r.json()).error || "Import failed");
+        if (!r.ok) throw await responseError(r, "Import failed");
         const result = await r.json();
         projectName = result.name || projectName;
         $("projectTitle").textContent = projectName;

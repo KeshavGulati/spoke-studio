@@ -428,7 +428,7 @@ async function createImport(request, env, user) {
 }
 
 async function importImage(request, env, id, user) {
-  await importMetadata(env, id, user);
+  const metadata = await importMetadata(env, id, user);
   const name = filename(
     JSON.parse(decodeURIComponent(request.headers.get("X-Image-Name") || '""')),
   );
@@ -436,16 +436,22 @@ async function importImage(request, env, id, user) {
   if (!bytes.byteLength) throw new RequestError("Empty PNG upload");
   const image = png(bytes);
   const key = `_system/imports/${id}/images/${name}`;
-  if (await env.BUCKET.head(key))
-    throw new RequestError("Duplicate filename: " + name);
+  const existing = metadata.files[name];
+  if (existing) {
+    if (existing.width !== image.width || existing.height !== image.height)
+      throw new RequestError("Duplicate filename: " + name);
+    if (await env.BUCKET.head(key))
+      return response({ uploaded_by: user.id, imported: true });
+  }
   await env.BUCKET.put(key, bytes, {
     httpMetadata: { contentType: "image/png" },
   });
-  await coordinate(env, {
-    action: "import-image",
-    id,
-    file: { name, width: image.width, height: image.height },
-  });
+  if (!existing)
+    await coordinate(env, {
+      action: "import-image",
+      id,
+      file: { name, width: image.width, height: image.height },
+    });
   return response({ uploaded_by: user.id, imported: true });
 }
 
@@ -485,7 +491,7 @@ export async function handleRequest(request, env, ctx) {
       path === "/" ||
       !path.startsWith("/api")
     ) {
-      return env.ASSETS.fetch(request);
+      return await env.ASSETS.fetch(request);
     }
     if (request.method === "GET") {
       if (path === "/api/session") {
@@ -496,8 +502,9 @@ export async function handleRequest(request, env, ctx) {
       if (!user) return response({ error: "Please log in" }, 401);
       if (path === "/api/projects") return response(await projectList(env));
       const media = mediaRoute(path);
-      if (media?.kind === "frame") return frameResponse(request, env, ctx, media);
-      if (media?.kind === "mask") return maskResponse(env, media);
+      if (media?.kind === "frame")
+        return await frameResponse(request, env, ctx, media);
+      if (media?.kind === "mask") return await maskResponse(env, media);
       const match = path.match(/^\/api\/projects\/([a-f0-9]+)$/);
       if (match) {
         const item = await project(env, match[1]);
@@ -523,7 +530,7 @@ export async function handleRequest(request, env, ctx) {
       if (!user) return response({ error: "Please log in" }, 401);
       const match = path.match(/^\/api\/projects\/([a-f0-9]+)$/);
       if (!match) throw new RequestError("Not found", 404);
-      return deleteProject(env, match[1]);
+      return await deleteProject(env, match[1]);
     }
     if (request.method === "PATCH" || request.method === "PUT") {
       const origin = request.headers.get("Origin");
@@ -534,7 +541,7 @@ export async function handleRequest(request, env, ctx) {
       if (request.method === "PUT") {
         const media = mediaRoute(path);
         if (media?.kind !== "mask") throw new RequestError("Not found", 404);
-        return saveMask(request, env, media, user);
+        return await saveMask(request, env, media, user);
       }
       const projectMatch = path.match(/^\/api\/projects\/([a-f0-9]+)$/);
       if (projectMatch) return renameProject(request, env, projectMatch[1]);
@@ -602,10 +609,13 @@ export async function handleRequest(request, env, ctx) {
       }
       const user = await currentUser(request, env);
       if (!user) return response({ error: "Please log in" }, 401);
-      if (path === "/api/projects") return createProject(request, env, user);
-      if (path === "/api/imports") return createImport(request, env, user);
+      if (path === "/api/projects")
+        return await createProject(request, env, user);
+      if (path === "/api/imports")
+        return await createImport(request, env, user);
       const importMatch = path.match(/^\/api\/imports\/([a-f0-9]+)\/images$/);
-      if (importMatch) return importImage(request, env, importMatch[1], user);
+      if (importMatch)
+        return await importImage(request, env, importMatch[1], user);
       throw new RequestError("Not found", 404);
     }
     throw new RequestError("Method not allowed", 405);

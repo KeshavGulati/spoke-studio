@@ -387,3 +387,77 @@ test("R2 collaboration lifecycle", async () => {
   });
   assert.equal(response.status, 200);
 });
+
+test("an interrupted image upload can be retried safely", async () => {
+  const bucket = new MockR2();
+  const env = environment(bucket);
+  let response = await request(env, "/api/users", {
+    method: "POST",
+    body: JSON.stringify({
+      email: "retry@example.com",
+      username: "Retry",
+      password: "test-access-password",
+    }),
+  });
+  const cookie = response.headers.get("Set-Cookie");
+  response = await request(env, "/api/projects", {
+    method: "POST",
+    body: JSON.stringify({ name: "Retry import" }),
+    cookie,
+  });
+  const created = await response.json();
+  const start = await (
+    await request(env, "/api/imports", {
+      method: "POST",
+      cookie,
+      headers: { "X-Project-Id": created.id },
+    })
+  ).json();
+
+  const metadataNamespace = env.METADATA;
+  let interrupted = false;
+  env.METADATA = {
+    ...metadataNamespace,
+    get: (id) => ({
+      fetch: async (url, init) => {
+        if (!interrupted && JSON.parse(init.body).action === "import-image") {
+          interrupted = true;
+          throw Object.assign(new Error("Service unavailable"), { status: 503 });
+        }
+        return metadataNamespace.get(id).fetch(url, init);
+      },
+    }),
+  };
+
+  const upload = () =>
+    request(env, `/api/imports/${start.id}/images`, {
+      method: "POST",
+      body: image(6, 4),
+      cookie,
+      headers: { "X-Image-Name": encodeURIComponent(JSON.stringify("a.png")) },
+    });
+
+  response = await upload();
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "Service unavailable" });
+  assert.equal(
+    bucket.objects.has(`_system/imports/${start.id}/images/a.png`),
+    true,
+    "the first attempt stores the image before metadata recording fails",
+  );
+  assert.deepEqual(
+    (await readJSON(bucket, `_system/imports/${start.id}.json`, {})).files,
+    {},
+  );
+
+  response = await upload();
+  assert.equal(response.status, 200, await response.text());
+  response = await upload();
+  assert.equal(response.status, 200, "an already recorded retry is idempotent");
+  assert.equal(
+    Object.keys(
+      (await readJSON(bucket, `_system/imports/${start.id}.json`, {})).files,
+    ).length,
+    1,
+  );
+});
