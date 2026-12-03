@@ -4,3 +4,4 @@ dist/
 frontend/dist/
 .wrangler/
 .dev.vars
+legacy_local_app/
