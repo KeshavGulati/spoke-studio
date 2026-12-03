@@ -1,5 +1,5 @@
 import React from "react";
-import ToolIcon from "./ToolIcon.jsx";
+import ToolIcon from "../components/ToolIcon.jsx";
 
 const floatingTools = [
   ["brush", "Brush · B", true],

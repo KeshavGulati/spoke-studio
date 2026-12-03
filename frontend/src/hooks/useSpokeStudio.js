@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { SCALE_MODES, applyScale, autoLevels } from "../../viewer-scales.js";
-import { maskAttribution } from "../../attribution.js";
+import { toast } from "sonner";
+import { SCALE_MODES, applyScale, autoLevels } from "../../utils/viewer-scales.js";
+import { maskAttribution } from "../../utils/attribution.js";
 
 export function useSpokeStudio() {
   const navigate = useNavigate();
@@ -67,10 +68,11 @@ export function useSpokeStudio() {
     function status(t) {
       $("status").textContent = t;
     }
-    function fail(e) {
+    function fail(e, toastId) {
       if (dashboardVisible) $("dashboardError").textContent = e.message;
       $("error").textContent = " · " + e.message;
       status("Save/load failed");
+      toast.error(e.message, toastId === undefined ? {} : { id: toastId });
       console.error(e);
     }
     function showAttribution() {
@@ -164,13 +166,18 @@ export function useSpokeStudio() {
         label;
     }
 
-    async function save() {
+    async function save(notify = false) {
       if (saving) {
         await saving;
-        if (dirty) return save();
+        if (dirty) return save(notify);
+        if (notify) toast.success("Mask saved", { id: "mask-save" });
         return;
       }
-      if (!dirty) return;
+      if (!dirty) {
+        if (notify)
+          toast.info("No unsaved mask changes", { id: "mask-save" });
+        return;
+      }
       const at = index,
         version = revision;
       status("Saving…");
@@ -201,7 +208,12 @@ export function useSpokeStudio() {
       } finally {
         saving = null;
       }
-      if (dirty) return save();
+      if (dirty) return save(notify);
+      if (notify)
+        toast.success("Mask saved", {
+          id: "mask-save",
+          description: frames[at]?.name,
+        });
     }
 
     function adjustedImage(i) {
@@ -491,7 +503,7 @@ export function useSpokeStudio() {
     };
     $("play").onclick = togglePlay;
     $("fit").onclick = fit;
-    $("save").onclick = () => save().catch(fail);
+    $("save").onclick = () => save(true).catch(fail);
     $("undo").onclick = () => history(true);
     $("redo").onclick = () => history(false);
     $("frameSelect").onchange = (e) => {
@@ -588,6 +600,7 @@ export function useSpokeStudio() {
         a.href = url;
         a.download = frames[index].name.replace(".png", "_mask.png");
         a.click();
+        toast.success("Mask download started", { description: a.download });
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       });
     };
@@ -619,7 +632,7 @@ export function useSpokeStudio() {
         $("showMask").checked = !$("showMask").checked;
         draw();
       } else if (k === "f") fit();
-      else if (k === "s") save().catch(fail);
+      else if (k === "s") save(true).catch(fail);
       else if (k === "enter") fillPolygon();
       else if (k === "escape") {
         points = [];
@@ -703,6 +716,9 @@ export function useSpokeStudio() {
       busy = true;
       generation++;
       $("importFolder").disabled = $("importFiles").disabled = true;
+      const importToast = toast.loading("Importing images", {
+        description: `Preparing ${selected.length} image${selected.length === 1 ? "" : "s"}…`,
+      });
       try {
         await save();
         let r = await fetch("/api/imports", {
@@ -713,6 +729,10 @@ export function useSpokeStudio() {
         const key = (await r.json()).id;
         for (let i = 0; i < selected.length; i++) {
           status("Importing " + (i + 1) + " / " + selected.length);
+          toast.loading("Importing images", {
+            id: importToast,
+            description: `Uploading ${selected[i].name} (${i + 1} of ${selected.length})`,
+          });
           r = await fetch(`/api/imports/${key}/images`, {
             method: "POST",
             headers: {
@@ -736,9 +756,13 @@ export function useSpokeStudio() {
         installFrames(result.frames, result.id);
         busy = false;
         await gotoFrame(0);
+        toast.success(`Imported ${selected.length} image${selected.length === 1 ? "" : "s"}`, {
+          id: importToast,
+          description: projectName,
+        });
         preload().catch(fail);
       } catch (e) {
-        fail(e);
+        fail(e, importToast);
       } finally {
         busy = false;
         $("importFolder").disabled = $("importFiles").disabled = false;
@@ -814,6 +838,9 @@ export function useSpokeStudio() {
       stop();
       busy = true;
       $("importMasks").disabled = true;
+      const maskToast = toast.loading("Preparing mask import", {
+        description: `Checking ${selected.length} file${selected.length === 1 ? "" : "s"}…`,
+      });
       let applied = 0;
       try {
         const mappings = selected.map((file) => ({
@@ -838,6 +865,10 @@ export function useSpokeStudio() {
         const prepared = [];
         for (let i = 0; i < mappings.length; i++) {
           status("Checking mask " + (i + 1) + " / " + mappings.length);
+          toast.loading("Checking masks", {
+            id: maskToast,
+            description: `${mappings[i].file.name} (${i + 1} of ${mappings.length})`,
+          });
           prepared.push({
             ...mappings[i],
             blob: await prepareMask(mappings[i].file, mappings[i].target),
@@ -864,11 +895,17 @@ export function useSpokeStudio() {
                 : "") +
               "\nBlack/transparent pixels become background; nonzero visible pixels become spokes.",
           )
-        )
+        ) {
+          toast.info("Mask import cancelled", { id: maskToast });
           return;
+        }
         await save();
         for (const m of prepared) {
           status("Importing mask " + (applied + 1) + " / " + prepared.length);
+          toast.loading("Importing masks", {
+            id: maskToast,
+            description: `${m.file.name} (${applied + 1} of ${prepared.length})`,
+          });
           const r = await fetch(
             `/api/projects/${dataset}/frames/${m.target}/mask`,
             { method: "PUT", body: m.blob },
@@ -893,12 +930,17 @@ export function useSpokeStudio() {
         }
         $("error").textContent = "";
         status("Imported " + applied + " mask(s)");
+        toast.success(`Imported ${applied} mask${applied === 1 ? "" : "s"}`, {
+          id: maskToast,
+          description: projectName,
+        });
       } catch (e) {
         fail(
           new Error(
             (applied ? applied + " mask(s) imported before error. " : "") +
               e.message,
           ),
+          maskToast,
         );
       } finally {
         busy = false;
@@ -1111,8 +1153,9 @@ export function useSpokeStudio() {
         if (name === null) return;
         name = name.trim();
         if (!name || name.length > 120) {
-          $("dashboardError").textContent =
-            "Enter a project name of 1–120 characters.";
+          const message = "Enter a project name of 1–120 characters.";
+          $("dashboardError").textContent = message;
+          toast.error(message);
           return;
         }
         if (name === project.name) return;
@@ -1148,6 +1191,11 @@ export function useSpokeStudio() {
         }
         $("dashboardError").textContent = "";
         await refreshProjects();
+        toast.success(deleting ? "Project deleted" : "Project renamed", {
+          description: deleting
+            ? `${project.name} moved to Recently Deleted for 30 days.`
+            : name,
+        });
       } catch (e) {
         fail(e);
       } finally {
@@ -1242,10 +1290,12 @@ export function useSpokeStudio() {
         if (!r.ok) throw new Error(result.error || "Could not create project");
         $("newProjectName").value = "";
         $("createDialog").close();
+        toast.success("Project created", { description: name });
         busy = false;
         await openProject(result.id);
       } catch (error) {
         $("createError").textContent = error.message;
+        toast.error("Could not create project", { description: error.message });
       } finally {
         busy = false;
       }
@@ -1316,8 +1366,12 @@ export function useSpokeStudio() {
           result = await r.json();
         if (!r.ok) throw new Error(result.error || "Authentication failed");
         startAuthenticated(result.user);
+        toast.success(url === "/api/users" ? "Account created" : "Welcome back", {
+          description: `Signed in as ${result.user.username}`,
+        });
       } catch (error) {
         $("authError").textContent = error.message;
+        toast.error("Authentication failed", { description: error.message });
       } finally {
         button.disabled = false;
       }
@@ -1378,7 +1432,12 @@ export function useSpokeStudio() {
     setTool("brush");
     showScreen(true);
     showAuth(router.current.location.pathname !== "/signup");
-    initialize().catch((error) => ($("authError").textContent = error.message));
+    initialize().catch((error) => {
+      $("authError").textContent = error.message;
+      toast.error("Could not initialize Spoke Studio", {
+        description: error.message,
+      });
+    });
   }, []);
 
   useEffect(() => {

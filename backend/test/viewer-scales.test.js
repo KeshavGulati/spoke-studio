@@ -5,7 +5,7 @@ import {
   applyScale,
   autoLevels,
   stretch,
-} from "../../frontend/viewer-scales.js";
+} from "../../frontend/utils/viewer-scales.js";
 
 function pixels(values) {
   const rgba = new Uint8ClampedArray(values.length * 4);

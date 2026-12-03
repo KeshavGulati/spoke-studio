@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { maskAttribution } from "../../frontend/attribution.js";
+import { maskAttribution } from "../../frontend/utils/attribution.js";
 
 const owner = {
   username: "Alice",

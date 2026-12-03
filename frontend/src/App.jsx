@@ -1,10 +1,11 @@
 import React from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { Toaster } from "sonner";
 import Header from "./components/Header.jsx";
-import AuthScreen from "./components/AuthScreen.jsx";
-import Dashboard from "./components/Dashboard.jsx";
+import AuthScreen from "./pages/AuthScreen.jsx";
+import Dashboard from "./pages/Dashboard.jsx";
 import CreateProjectDialog from "./components/CreateProjectDialog.jsx";
-import Editor from "./components/Editor.jsx";
+import Editor from "./pages/Editor.jsx";
 import { useSpokeStudio } from "./hooks/useSpokeStudio.js";
 
 function StudioLayout() {
@@ -21,6 +22,13 @@ function StudioLayout() {
       <Dashboard />
       <CreateProjectDialog />
       <Editor />
+      <Toaster
+        theme="dark"
+        position="bottom-right"
+        closeButton
+        richColors
+        visibleToasts={4}
+      />
       <Outlet />
     </>
   );
