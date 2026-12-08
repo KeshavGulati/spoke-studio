@@ -40,6 +40,7 @@ export function useSpokeStudio() {
       redo = [],
       first = true,
       saving = null,
+      saveTimer = null,
       revision = 0,
       dataset = "default",
       generation = 0,
@@ -84,6 +85,31 @@ export function useSpokeStudio() {
         // Proxy and platform errors may return HTML rather than JSON.
       }
       return new Error(`${fallback} (HTTP ${r.status})`);
+    }
+    async function responseJSON(r, fallback) {
+      if (!r.ok) throw await responseError(r, fallback);
+      const text = await r.text();
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error(`${fallback} (HTTP ${r.status}: invalid JSON response)`);
+      }
+    }
+    async function fetchWithRetry(url, options, attempts = 3) {
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        const result = await fetch(url, options);
+        if (result.status !== 503 || attempt === attempts - 1) return result;
+        await new Promise((resolve) =>
+          setTimeout(resolve, 250 * 2 ** attempt),
+        );
+      }
+    }
+    function scheduleSave() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveTimer = null;
+        save().catch(fail);
+      }, 400);
     }
     function showAttribution() {
       const f = frames[index];
@@ -177,6 +203,10 @@ export function useSpokeStudio() {
     }
 
     async function save(notify = false) {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
       if (saving) {
         await saving;
         if (dirty) return save(notify);
@@ -199,13 +229,12 @@ export function useSpokeStudio() {
         const blob = await new Promise((resolve) =>
           copy.toBlob(resolve, "image/png"),
         );
-        const r = await fetch(
+        const r = await fetchWithRetry(
           `/api/projects/${dataset}/frames/${at}/mask`,
-          { method: "PUT",
-          body: blob,
-        });
-        if (!r.ok) throw new Error((await r.json()).error || "Save failed");
-        frames[at].mask_attribution = (await r.json()).attribution;
+          { method: "PUT", body: blob },
+        );
+        const result = await responseJSON(r, "Save failed");
+        frames[at].mask_attribution = result.attribution;
         frames[at].saved = true;
         if (index === at && revision === version) {
           dirty = false;
@@ -460,7 +489,7 @@ export function useSpokeStudio() {
       pan = null;
       canvas.style.cursor =
         tool === "pan" ? "grab" : tool === "pointer" ? "default" : "crosshair";
-      if (had) save().catch(fail);
+      if (had) scheduleSave();
     }
     canvas.onpointerup = endPointer;
     canvas.onpointercancel = endPointer;
@@ -489,7 +518,7 @@ export function useSpokeStudio() {
       mc.fill();
       points = [];
       changed();
-      save().catch(fail);
+      scheduleSave();
     }
     function history(back) {
       if (busy || stroke) return;
@@ -499,7 +528,7 @@ export function useSpokeStudio() {
       to.push(mc.getImageData(0, 0, mask.width, mask.height));
       mc.putImageData(from.pop(), 0, 0);
       changed();
-      save().catch(fail);
+      scheduleSave();
     }
     for (const name of ["brush", "erase", "polygon"])
       $(name).onclick = () => setTool(name);
@@ -736,7 +765,7 @@ export function useSpokeStudio() {
           headers: frames.length ? {} : { "X-Project-Id": dataset },
         });
         if (!r.ok) throw await responseError(r, "Could not start import");
-        const key = (await r.json()).id;
+        const key = (await responseJSON(r, "Could not start import")).id;
         for (let i = 0; i < selected.length; i++) {
           status("Importing " + (i + 1) + " / " + selected.length);
           toast.loading("Importing images", {
@@ -782,8 +811,7 @@ export function useSpokeStudio() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ complete: true }),
         });
-        if (!r.ok) throw await responseError(r, "Import failed");
-        const result = await r.json();
+        const result = await responseJSON(r, "Import failed");
         projectName = result.name || projectName;
         $("projectTitle").textContent = projectName;
         installFrames(result.frames, result.id);
@@ -939,13 +967,12 @@ export function useSpokeStudio() {
             id: maskToast,
             description: `${m.file.name} (${applied + 1} of ${prepared.length})`,
           });
-          const r = await fetch(
+          const r = await fetchWithRetry(
             `/api/projects/${dataset}/frames/${m.target}/mask`,
             { method: "PUT", body: m.blob },
           );
-          if (!r.ok)
-            throw new Error((await r.json()).error || "Mask import failed");
-          frames[m.target].mask_attribution = (await r.json()).attribution;
+          const result = await responseJSON(r, "Mask import failed");
+          frames[m.target].mask_attribution = result.attribution;
           frames[m.target].saved = true;
           showAttribution();
           applied++;
@@ -1208,8 +1235,7 @@ export function useSpokeStudio() {
           headers: { "Content-Type": "application/json" },
           body: deleting ? undefined : JSON.stringify({ name }),
         });
-        if (!r.ok)
-          throw new Error((await r.json()).error || "Project update failed");
+        if (!r.ok) throw await responseError(r, "Project update failed");
         if (project.id === dataset) {
           if (action === "rename") projectName = name;
           else {
@@ -1247,7 +1273,7 @@ export function useSpokeStudio() {
     async function refreshProjects() {
       const r = await fetch("/api/projects");
       if (!r.ok) throw new Error("Could not load projects");
-      projectList = await r.json();
+      projectList = await responseJSON(r, "Could not load projects");
       projectList.sort((a, b) => b.updated.localeCompare(a.updated));
       renderProjects();
     }
@@ -1277,7 +1303,7 @@ export function useSpokeStudio() {
         await save();
         const r = await fetch("/api/projects/" + key);
         if (!r.ok) throw new Error("Could not open project");
-        const project = await r.json();
+        const project = await responseJSON(r, "Could not open project");
         projectName = project.name;
         installFrames(project.frames, project.id);
         showScreen(false);
@@ -1319,8 +1345,7 @@ export function useSpokeStudio() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name }),
         });
-        const result = await r.json();
-        if (!r.ok) throw new Error(result.error || "Could not create project");
+        const result = await responseJSON(r, "Could not create project");
         $("newProjectName").value = "";
         $("createDialog").close();
         toast.success("Project created", { description: name });
@@ -1396,8 +1421,7 @@ export function useSpokeStudio() {
               Object.fromEntries(new FormData(event.target)),
             ),
           }),
-          result = await r.json();
-        if (!r.ok) throw new Error(result.error || "Authentication failed");
+          result = await responseJSON(r, "Authentication failed");
         startAuthenticated(result.user);
         toast.success(url === "/api/users" ? "Account created" : "Welcome back", {
           description: `Signed in as ${result.user.username}`,
@@ -1427,8 +1451,7 @@ export function useSpokeStudio() {
     };
     async function initialize() {
       const r = await fetch("/api/session"),
-        result = await r.json();
-      if (!r.ok) throw new Error("Could not initialize login");
+        result = await responseJSON(r, "Could not initialize login");
       const path = router.current.location.pathname;
       if (result.user) {
         startAuthenticated(result.user, false);

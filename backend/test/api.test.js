@@ -257,15 +257,17 @@ test("R2 collaboration lifecycle", async () => {
 
   const mask = new PNG({ width: 6, height: 4 });
   for (let i = 0; i < mask.data.length; i += 4) {
-    mask.data[i] = 255;
-    mask.data[i + 1] = 255;
-    mask.data[i + 2] = 255;
-    mask.data[i + 3] = i < 16 ? 255 : 0;
+    const value = i < 16 ? 255 : 0;
+    mask.data[i] = value;
+    mask.data[i + 1] = value;
+    mask.data[i + 2] = value;
+    mask.data[i + 3] = 255;
   }
+  const encodedMask = PNG.sync.write(mask);
   let result = await json(
     await request(env, `/api/projects/${created.id}/frames/0/mask`, {
       method: "PUT",
-      body: PNG.sync.write(mask),
+      body: encodedMask,
       cookie: aliceCookie,
     }),
   );
@@ -278,7 +280,7 @@ test("R2 collaboration lifecycle", async () => {
   result = await json(
     await request(env, `/api/projects/${created.id}/frames/0/mask`, {
       method: "PUT",
-      body: PNG.sync.write(mask),
+      body: encodedMask,
       cookie: bobCookie,
     }),
   );
@@ -286,7 +288,13 @@ test("R2 collaboration lifecycle", async () => {
   const stored = PNG.sync.read(
     bucket.objects.get("Shared project/masks/a.png").bytes,
   );
-  assert.equal(stored.depth, 2); // Compact, lossless binary palette PNG.
+  assert.equal(
+    Buffer.from(bucket.objects.get("Shared project/masks/a.png").bytes).equals(
+      encodedMask,
+    ),
+    true,
+    "mask uploads are stored directly without expensive server-side re-encoding",
+  );
   assert.equal(Math.max(...stored.data), 255);
   assert.equal(Math.min(...stored.data), 0);
   for (let i = 0; i < stored.data.length; i += 4) {
@@ -303,6 +311,19 @@ test("R2 collaboration lifecycle", async () => {
   assert.equal(details.frames[0].image_attribution.username, "Alice");
   assert.equal(details.frames[0].mask_attribution.username, "Bob");
   assert.equal("email" in details.frames[0].image_attribution, false);
+  response = await request(env, `/api/projects/${created.id}/frames/0/mask`, {
+    method: "PUT",
+    body: image(1, 1),
+    cookie: aliceCookie,
+  });
+  assert.equal(response.status, 400, "dimension validation still rejects bad masks");
+  response = await request(env, `/api/projects/${created.id}/frames/0/mask`, {
+    method: "PUT",
+    body: Buffer.from("<!doctype html>"),
+    cookie: aliceCookie,
+  });
+  assert.equal(response.status, 400, "PNG signature validation rejects non-PNG data");
+
   const remoteAttribution = await readJSON(
     bucket,
     "Shared project/attribution.json",

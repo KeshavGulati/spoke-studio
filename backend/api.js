@@ -109,7 +109,15 @@ async function coordinate(env, input) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  const body = await result.json();
+  let body;
+  try {
+    body = JSON.parse(await result.text());
+  } catch {
+    throw new RequestError(
+      `Metadata operation failed (HTTP ${result.status})`,
+      result.status || 502,
+    );
+  }
   if (!result.ok)
     throw new RequestError(
       body.error || "Metadata operation failed",
@@ -143,22 +151,20 @@ function blackMask(width, height) {
   return UPNG.encode([pixels.buffer], width, height, 0);
 }
 
-function binaryMask(bytes, frame) {
-  const source = png(bytes);
-  if (source.width !== frame.width || source.height !== frame.height) {
+function validateMaskPNG(bytes, frame) {
+  const data = new Uint8Array(bytes);
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (
+    data.length < 24 ||
+    !signature.every((value, index) => data[index] === value) ||
+    String.fromCharCode(...data.slice(12, 16)) !== "IHDR"
+  ) {
+    throw new RequestError("Mask must be a valid PNG image");
+  }
+  const view = new DataView(bytes);
+  if (view.getUint32(16) !== frame.width || view.getUint32(20) !== frame.height) {
     throw new RequestError("Mask dimensions do not match source");
   }
-  const mask = new Uint8Array(source.width * source.height * 4);
-  for (let i = 0; i < source.data.length; i += 4) {
-    const value =
-      source.data[i + 3] &&
-      (source.data[i] || source.data[i + 1] || source.data[i + 2])
-        ? 255
-        : 0;
-    mask[i] = mask[i + 1] = mask[i + 2] = value;
-    mask[i + 3] = 255;
-  }
-  return UPNG.encode([mask.buffer], source.width, source.height, 0);
 }
 
 function projectName(value) {
@@ -461,9 +467,9 @@ async function saveMask(request, env, { id, index }, user) {
   if (!frame) throw new RequestError("Invalid frame", 404);
   const bytes = await bodyBytes(request);
   if (!bytes.byteLength) throw new RequestError("Invalid mask request");
-  const mask = binaryMask(bytes, frame);
+  validateMaskPNG(bytes, frame);
   const timestamp = new Date().toISOString();
-  await env.BUCKET.put(`${item.r2_prefix}/masks/${frame.name}`, mask, {
+  await env.BUCKET.put(`${item.r2_prefix}/masks/${frame.name}`, bytes, {
     httpMetadata: { contentType: "image/png", cacheControl: "no-store" },
   });
   const attribution = await coordinate(env, {

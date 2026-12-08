@@ -184,6 +184,8 @@ The shared password restricts workspace access to collaborators who receive it. 
 
 `backend/api.js` serves original frames from R2 and creates a black mask with matching dimensions when no saved mask exists. The `env.IMAGES` integration can optionally provide lossy WebP display copies; for exact source PNG pixels use `/api/projects/<project-id>/frames/<index>?original=1`. When this binding is enabled in `wrangler.jsonc`, use the `cache` binding/config and immutable cache headers to avoid repeated transformations. Cloudflare Images transformations may incur charges.
 
+Mask PNGs are normalized in the browser before upload. The Worker validates the PNG signature and IHDR dimensions and then stores the uploaded bytes directly, avoiding full PNG decoding and re-encoding on every save. Automatic saves are debounced by 400 ms, and mask uploads retry HTTP 503 responses up to three times with exponential backoff. Frontend response parsing handles non-JSON platform error pages without attempting to parse them as JSON.
+
 `frontend/utils/viewer-scales.js` implements the display-only scale menu and automatic levels. It does not change stored images or masks. Supported modes are linear, log, power, sqrt, squared, asinh, sinh, and histogram equalization, with min/max and ZScale controls. Frontend changes must also update the testable scale functions where appropriate.
 
 ## Validation and logs
