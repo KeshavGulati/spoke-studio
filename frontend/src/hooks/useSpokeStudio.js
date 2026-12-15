@@ -1081,9 +1081,19 @@ export function useSpokeStudio() {
       $("projectsButton").hidden = dashboard;
       $("projectTitle").textContent = dashboard ? "Projects" : projectName;
       $("createButton").hidden = !dashboard;
+      $("compareButton").hidden = false;
       $("themePill").hidden = !dashboard;
       $("status").hidden = dashboard;
       status(dashboard ? "Projects saved locally" : "Import images to begin");
+    }
+    function showCompare() {
+      dashboardVisible = true;
+      $("dashboard").hidden = true;
+      $("editor").hidden = true;
+      for (const id of ["importFolder", "importFiles", "importMasks", "createButton", "themePill", "status", "compareButton"])
+        $(id).hidden = true;
+      $("projectsButton").hidden = false;
+      $("projectTitle").textContent = "Mask comparison";
     }
     function renderProjects() {
       const grid = $("projectGrid");
@@ -1325,6 +1335,7 @@ export function useSpokeStudio() {
       }
     }
     $("projectsButton").onclick = showDashboard;
+    $("compareButton").onclick = () => router.current.navigate("/compare");
     $("projectSearch").oninput = renderProjects;
     $("createButton").onclick = () => {
       if (busy) return;
@@ -1456,7 +1467,8 @@ export function useSpokeStudio() {
       if (result.user) {
         startAuthenticated(result.user, false);
         const match = path.match(/^\/projects\/([a-f0-9]+)$/);
-        if (match) await openProject(match[1]);
+        if (path === "/compare") showCompare();
+        else if (match) await openProject(match[1]);
         else {
           if (path !== "/projects")
             router.current.navigate("/projects", { replace: true });
@@ -1481,9 +1493,13 @@ export function useSpokeStudio() {
         return;
       }
       if (!activeUser) return;
+      if (path === "/compare") {
+        showCompare();
+        return;
+      }
       const match = path.match(/^\/projects\/([a-f0-9]+)$/);
-      if (match && dataset !== match[1]) openProject(match[1]);
-      else if (path === "/projects" && !dashboardVisible) showDashboard();
+      if (match && (dataset !== match[1] || $("editor").hidden)) openProject(match[1]);
+      else if (path === "/projects" && (!dashboardVisible || $("dashboard").hidden)) showDashboard();
     };
     setTool("brush");
     showScreen(true);

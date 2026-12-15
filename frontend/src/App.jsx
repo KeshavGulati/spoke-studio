@@ -6,6 +6,7 @@ import AuthScreen from "./pages/AuthScreen.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import CreateProjectDialog from "./components/CreateProjectDialog.jsx";
 import Editor from "./pages/Editor.jsx";
+import ComparePage from "./pages/ComparePage.jsx";
 import { useSpokeStudio } from "./hooks/useSpokeStudio.js";
 
 function StudioLayout() {
@@ -41,6 +42,7 @@ export default function App() {
       <Route element={<StudioLayout />}>
         <Route path="/login" element={null} />
         <Route path="/signup" element={null} />
+        <Route path="/compare" element={<ComparePage />} />
         <Route path="/projects" element={null} />
         <Route path="/projects/:projectId" element={null} />
         <Route path="*" element={<Navigate to="/projects" replace />} />

@@ -1,0 +1,160 @@
+@reference "../styles.css";
+
+.compare-page {
+  @apply min-h-[calc(100vh-48px)] bg-[#1d1c18] text-[#d7d2c6];
+}
+
+.compare-content {
+  @apply mx-auto max-w-[1500px] px-6 py-8;
+}
+
+.compare-heading {
+  @apply mb-6 flex items-start justify-between gap-4;
+}
+
+.compare-heading h2 {
+  @apply m-0 text-2xl normal-case tracking-normal text-[#eeeae1];
+}
+
+.compare-heading p,
+.compare-picker > p {
+  @apply mb-0 mt-2 text-[#aaa699];
+}
+
+.compare-heading > span {
+  @apply whitespace-nowrap rounded-full border border-[#45433d] px-3 py-1 text-xs text-[#b5bef4];
+}
+
+.compare-picker {
+  @apply rounded-lg border border-[#44423b] bg-[#252420] p-5;
+}
+
+.compare-picker legend {
+  @apply px-2 text-base font-semibold text-[#a2c2b9];
+}
+
+.compare-project-grid {
+  @apply mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3;
+}
+
+.compare-project {
+  @apply m-0 flex cursor-pointer items-start gap-3 rounded-md border border-[#44423b] bg-[#292823] p-4 hover:border-[#737067];
+}
+
+.compare-project:has(input:checked) {
+  @apply border-[#52bdb0] bg-[#29332f];
+}
+
+.compare-project input {
+  @apply mt-1 h-4 w-4 shrink-0 accent-[#67bfb2];
+}
+
+.compare-project strong,
+.compare-project small {
+  @apply block;
+}
+
+.compare-project strong {
+  @apply text-[#eeeae1];
+}
+
+.compare-project small {
+  @apply mt-1 text-xs text-[#a6a296];
+}
+
+.compare-empty,
+.compare-loading {
+  @apply rounded-lg border border-[#44423b] bg-[#252420] p-8 text-center text-[#aaa699];
+}
+
+.compare-error {
+  @apply rounded-lg border border-[#8f5145] bg-[#3b2925] p-4 text-[#ffad9e];
+}
+
+.comparison-controls {
+  @apply my-5 flex flex-wrap items-end gap-6 rounded-lg border border-[#44423b] bg-[#252420] p-4;
+}
+
+.comparison-controls label {
+  @apply m-0 min-w-[220px] flex-1;
+}
+
+.comparison-controls select {
+  @apply ml-2 max-w-full;
+}
+
+.comparison-controls output {
+  @apply ml-2;
+}
+
+.comparison-viewer {
+  @apply overflow-hidden rounded-lg border border-[#44423b] bg-[#252420];
+}
+
+.comparison-canvas-wrapper {
+  @apply flex max-h-[70vh] min-h-[240px] items-center justify-center overflow-auto bg-[#11120f] p-4;
+}
+
+.comparison-canvas-wrapper canvas {
+  @apply static block h-auto max-h-[65vh] w-auto max-w-full;
+  image-rendering: pixelated;
+}
+
+.comparison-legend {
+  @apply flex flex-wrap gap-x-5 gap-y-3 border-t border-[#44423b] p-4;
+}
+
+.comparison-legend > span {
+  @apply flex items-center gap-2 text-sm;
+}
+
+.comparison-legend small {
+  @apply text-[#ea856b];
+}
+
+.comparison-swatch {
+  @apply inline-block h-3.5 w-3.5 rounded-sm;
+}
+
+.comparison-scores {
+  @apply mt-6;
+}
+
+.comparison-scores h2 {
+  @apply text-lg normal-case tracking-normal;
+}
+
+.comparison-table-wrapper {
+  @apply overflow-x-auto rounded-lg border border-[#44423b];
+}
+
+.comparison-table-wrapper table {
+  @apply w-full border-collapse bg-[#252420] text-left text-sm;
+}
+
+.comparison-table-wrapper th,
+.comparison-table-wrapper td {
+  @apply border-b border-[#44423b] px-4 py-3;
+}
+
+.comparison-table-wrapper th {
+  @apply bg-[#302f2a] text-xs uppercase tracking-wide text-[#a2c2b9];
+}
+
+.comparison-table-wrapper tbody tr:last-child td {
+  @apply border-b-0;
+}
+
+.comparison-table-wrapper strong {
+  @apply text-[#8cd8d6];
+}
+
+@media (max-width: 600px) {
+  .compare-content {
+    @apply px-4 py-5;
+  }
+
+  .compare-heading {
+    @apply flex-col;
+  }
+}

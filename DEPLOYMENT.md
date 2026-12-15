@@ -23,6 +23,8 @@ The deployed application does not read the legacy local project folders:
 
 | Resource                    | Purpose                                                                                                                                                               |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend/src/pages/ComparePage.jsx` | Authenticated multi-project mask comparison page. Matching frames are overlaid and every unique mask pair receives an IoU score. |
+| `frontend/src/utils/maskComparison.js` | Tested binary-mask conversion, intersection/union, IoU, and pairwise comparison functions. |
 | `frontend/src/`             | React components, application lifecycle hook, and Tailwind CSS styles composed with `@apply`.                                                                                                      |
 | `frontend/utils/viewer-scales.js` | Testable display-scale calculations shared by the React viewer and tests.                                                                                             |
 | `frontend/utils/attribution.js`   | Testable mask-attribution presentation logic.                                                                                                                         |
@@ -35,7 +37,7 @@ The deployed application does not read the legacy local project folders:
 | `MetadataCoordinator`       | Single Durable Object instance that serializes metadata writes. Media is uploaded directly to R2; it is not stored in the Durable Object.                             |
 | `BUCKET`                    | R2 binding for the `spoke-studio` bucket.                                                                                                                             |
 | `upng-js`                   | Worker-compatible PNG decoder/encoder. `pngjs` is used for test validation only, not by the deployed runtime.                                                         |
-| React Router | Browser routing for `/login`, `/signup`, `/projects`, and `/projects/:projectId`. Cloudflare assets use single-page-application fallback so direct links and refreshes resolve to `index.html`. |
+| React Router | Browser routing for `/login`, `/signup`, `/projects`, `/projects/:projectId`, and `/compare`. Cloudflare assets use single-page-application fallback so direct links and refreshes resolve to `index.html`. |
 | Tailwind CSS | Utility-based styling compiled through `@tailwindcss/vite`; reusable component and dynamic-element styles are composed with `@apply` in `frontend/src/styles.css`. |
 | React and Vite              | React renders the browser interface. Vite compiles the JSX and modules into static assets in `frontend/dist/`; no separate frontend server is required in production. |
 

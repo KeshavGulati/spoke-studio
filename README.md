@@ -20,6 +20,7 @@ The rest of this README is written by Kimi.
 - [Create and edit masks](#create-and-edit-masks)
   - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Collaborate on masks](#collaborate-on-masks)
+- [Compare mask sets](#compare-mask-sets)
 - [Image Display](#image-display)
   - [Brightness and contrast](#brightness-and-contrast)
   - [Scale](#scale)
@@ -101,6 +102,16 @@ Masks save automatically after brush strokes, polygon fills, undo/redo, and befo
 Each image has **one shared project mask**. When someone saves, their version replaces the previous project version, and their username becomes its latest editor. Avoid editing the same mask at the same time as someone else; separate manual review is recommended if you need independent results.
 
 The viewer shows who uploaded the current image. When the mask overlay is visible, a badge at the upper-left of the image shows who last saved that mask. Hover over the badge to see the person's full user ID and save time. The badge changes to indicate unsaved edits before they are saved. Existing older media may not have contributor information.
+
+## Compare mask sets
+
+Select **Compare masks** in the header to open the separate comparison page. Choose two or more projects that contain versions of the same image sequence. Frames are matched by filename and dimensions.
+
+For the selected frame, Spoke Studio overlays each project's mask on the source image using a distinct color. Use the opacity control to adjust the overlays. Projects without a saved mask are included as empty masks and identified in the legend.
+
+The pairwise table reports intersection pixels, union pixels, and **Intersection over Union (IoU)** for every unique pair of selected masks. IoU ranges from 0% (no overlap) to 100% (identical foreground). Two empty masks have an IoU of 100% by convention.
+
+Select **Projects** in the header to return to the dashboard.
 
 ## Image Display
 

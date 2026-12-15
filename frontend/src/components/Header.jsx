@@ -34,6 +34,7 @@ export default function Header() {
         multiple
         hidden
       />
+      <button id="compareButton">Compare masks</button>
       <button id="createButton" className="primary">
         Create
       </button>
